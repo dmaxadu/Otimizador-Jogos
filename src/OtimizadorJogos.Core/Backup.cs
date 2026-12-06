@@ -162,6 +162,39 @@ public sealed class ArmazenamentoBackup
         return destino;
     }
 
+    /// <summary>Últimas linhas que o app gravou no log (as do script em PowerShell ficam de fora).</summary>
+    public IReadOnlyList<(DateTime Quando, string Mensagem)> LerAtividade(int quantidade)
+    {
+        if (!File.Exists(ArquivoLog))
+        {
+            return [];
+        }
+
+        try
+        {
+            using var fluxo = new FileStream(ArquivoLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var leitor = new StreamReader(fluxo);
+            var linhas = leitor.ReadToEnd().Split('\n');
+            return linhas
+                .Select(l => System.Text.RegularExpressions.Regex.Match(l.TrimEnd('\r'), @"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\] \[app\] (.+)$"))
+                .Where(m => m.Success)
+                .Select(m => (DateTime.ParseExact(m.Groups[1].Value, "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture), m.Groups[2].Value))
+                .Reverse()
+                .Take(quantidade)
+                .ToList();
+        }
+        catch (IOException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Backups já revertidos (arquivados), do mais novo para o mais antigo.</summary>
+    public IReadOnlyList<string> ListarHistorico() =>
+        Directory.Exists(Pasta)
+            ? Directory.GetFiles(Pasta, "backup-revertido-*.json").OrderDescending().ToList()
+            : [];
+
     public void Log(string mensagem)
     {
         try

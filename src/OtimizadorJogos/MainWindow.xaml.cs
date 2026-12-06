@@ -20,9 +20,10 @@ public partial class MainWindow : Window
 
         var armazenamento = ArmazenamentoBackup.Padrao();
         var sistema = new SistemaWindows();
-        var otimizador = new Otimizador(new RegistroWindows(), sistema, armazenamento);
+        var registro = new RegistroWindows();
+        var otimizador = new Otimizador(registro, sistema, armazenamento);
 
-        _vm = new MainViewModel(otimizador, armazenamento, sistema)
+        _vm = new MainViewModel(otimizador, armazenamento, sistema, new LeitorSistema(registro, sistema))
         {
             Confirmar = (titulo, mensagem) =>
                 MessageBox.Show(this, mensagem, titulo, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes,

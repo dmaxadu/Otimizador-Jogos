@@ -13,7 +13,7 @@
 
     <Product>Otimizador de Jogos</Product>
     <Description>Ajustes do Windows para jogos, com backup automático e reversão com um clique.</Description>
-    <Version>1.0.0</Version>
+    <Version>2.0.0</Version>
     <Authors>Daniel</Authors>
   </PropertyGroup>
 
@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\icon.ico" />
+    <Resource Include="Fontes\SpaceGrotesk-Bold.ttf" />
   </ItemGroup>
 
 </Project>

@@ -33,6 +33,14 @@ public interface ISistema
     void AvisarMudancaTema();
 
     void AbrirPasta(string pasta);
+
+    void AbrirUrl(string url);
+
+    /// <summary>1 = BIOS legado, 2 = UEFI, 0 = desconhecido.</summary>
+    int ObterTipoFirmware();
+
+    /// <summary>Reinicia o PC direto na tela da BIOS (UEFI).</summary>
+    void ReiniciarNaBios();
 }
 
 [SupportedOSPlatform("windows")]
@@ -144,6 +152,12 @@ public sealed class SistemaWindows : ISistema
             CreateNoWindow = true,
         };
 
+        // O script de coleta escreve em UTF-8; os outros programas usam a página de código do console
+        if (programa.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            info.StandardOutputEncoding = System.Text.Encoding.UTF8;
+        }
+
         using var processo = Process.Start(info)
                              ?? throw new InvalidOperationException($"Não foi possível iniciar {programa}.");
         var erro = processo.StandardError.ReadToEndAsync();
@@ -182,6 +196,29 @@ public sealed class SistemaWindows : ISistema
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{pasta}\"") { UseShellExecute = true });
     }
 
+    public void AbrirUrl(string url)
+    {
+        if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("Só endereços https são abertos.");
+        }
+
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    }
+
+    public int ObterTipoFirmware() => GetFirmwareType(out var tipo) ? tipo : 0;
+
+    public void ReiniciarNaBios()
+    {
+        var (codigo, saida) = Executar("shutdown.exe", "/r /fw /t 0");
+        if (codigo != 0)
+        {
+            throw new InvalidOperationException(
+                "O Windows não conseguiu reiniciar direto na BIOS (isso só funciona em modo UEFI). "
+                + "Reinicie normalmente e aperte Del ou F2 assim que o PC ligar." + (saida.Trim().Length > 0 ? $"\n\n{saida.Trim()}" : ""));
+        }
+    }
+
     private static string Resolver(string programa)
     {
         if (Path.IsPathRooted(programa))
@@ -202,6 +239,10 @@ public sealed class SistemaWindows : ISistema
         var completo = Path.Combine(sistema, programa);
         return File.Exists(completo) ? completo : programa;
     }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFirmwareType(out int firmwareType);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

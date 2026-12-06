@@ -2,44 +2,91 @@ using System.Collections.ObjectModel;
 
 namespace OtimizadorJogos.Core.ViewModels;
 
-public sealed class MainViewModel : ObservableObject
+/// <summary>
+/// Janela principal: navegação entre as telas e os ajustes. As outras telas ficam nos
+/// arquivos MainViewModel.Inicio.cs, MainViewModel.Bios.cs e MainViewModel.Backup.cs.
+/// </summary>
+public sealed partial class MainViewModel : ObservableObject
 {
+    public const string Versao = "2.0.0";
+    public const string EnderecoRepositorio = "https://github.com/dmaxadu/Otimizador-Jogos";
+
     private readonly Otimizador _otimizador;
     private readonly ArmazenamentoBackup _armazenamento;
     private readonly ISistema _sistema;
+    private readonly LeitorSistema _leitor;
+    private readonly List<RelayCommand> _comandos = [];
 
+    private string _pagina = "Inicio";
     private bool _ocupado;
     private string _mensagemOcupado = "";
     private string _status = "Lendo as configurações do seu PC...";
     private bool _mostrarAvisoReinicio;
+    private string _filtro = "Todos";
 
-    public MainViewModel(Otimizador otimizador, ArmazenamentoBackup armazenamento, ISistema sistema)
+    public MainViewModel(Otimizador otimizador, ArmazenamentoBackup armazenamento, ISistema sistema, LeitorSistema leitor)
     {
         _otimizador = otimizador;
         _armazenamento = armazenamento;
         _sistema = sistema;
+        _leitor = leitor;
 
         Ajustes = new ObservableCollection<AjusteViewModel>(
             otimizador.Catalogo.Select(a => new AjusteViewModel(a, AoMudarSelecao)));
+        AjustesVisiveis = new ObservableCollection<AjusteViewModel>(Ajustes);
+        Filtros = new ObservableCollection<FiltroViewModel>(
+            new[] { "Todos" }.Concat(Ajustes.Select(a => a.Categoria).Distinct())
+                .Select(c => new FiltroViewModel(c, c == "Todos" ? Ajustes.Count : Ajustes.Count(a => a.Categoria == c), SelecionarFiltro)));
+        Filtros[0].MarcarSelecionado(true);
 
-        AplicarCommand = new RelayCommand(() => _ = AplicarAsync(), () => !Ocupado && Pendentes > 0);
-        DescartarCommand = new RelayCommand(Descartar, () => !Ocupado && Pendentes > 0);
-        RestaurarTudoCommand = new RelayCommand(() => _ = RestaurarTudoAsync(), () => !Ocupado && Ativos > 0);
-        MarcarTodosCommand = new RelayCommand(MarcarTodos, () => !Ocupado && Ajustes.Any(a => !a.Selecionado));
-        AbrirPastaCommand = new RelayCommand(AbrirPasta);
+        AplicarCommand = Comando(() => _ = AplicarAsync(), () => !Ocupado && Pendentes > 0);
+        DescartarCommand = Comando(Descartar, () => !Ocupado && Pendentes > 0);
+        RestaurarTudoCommand = Comando(() => _ = RestaurarTudoAsync(), () => !Ocupado && Ativos > 0);
+        MarcarTodosCommand = Comando(MarcarTodos, () => !Ocupado && Ajustes.Any(a => !a.Selecionado));
+        OtimizarAgoraCommand = Comando(OtimizarAgora, () => !Ocupado);
+        AbrirPastaCommand = Comando(AbrirPasta);
+        IrParaBiosCommand = Comando(() => Pagina = "Bios");
+        IrParaAjustesCommand = Comando(() => Pagina = "Ajustes");
+
+        InicializarBios();
+        InicializarBackup();
     }
 
-    public ObservableCollection<AjusteViewModel> Ajustes { get; }
+    // ================================================================= navegação
 
-    public RelayCommand AplicarCommand { get; }
+    public string Pagina
+    {
+        get => _pagina;
+        set
+        {
+            if (Set(ref _pagina, value))
+            {
+                OnPropertyChanged(nameof(EmInicio));
+                OnPropertyChanged(nameof(EmAjustes));
+                OnPropertyChanged(nameof(EmBios));
+                OnPropertyChanged(nameof(EmBackup));
+                OnPropertyChanged(nameof(EmSobre));
+                if (value == "Backup")
+                {
+                    AtualizarBackup();
+                }
+            }
+        }
+    }
 
-    public RelayCommand DescartarCommand { get; }
+    public bool EmInicio { get => Pagina == "Inicio"; set { if (value) Pagina = "Inicio"; } }
 
-    public RelayCommand RestaurarTudoCommand { get; }
+    public bool EmAjustes { get => Pagina == "Ajustes"; set { if (value) Pagina = "Ajustes"; } }
 
-    public RelayCommand MarcarTodosCommand { get; }
+    public bool EmBios { get => Pagina == "Bios"; set { if (value) Pagina = "Bios"; } }
 
-    public RelayCommand AbrirPastaCommand { get; }
+    public bool EmBackup { get => Pagina == "Backup"; set { if (value) Pagina = "Backup"; } }
+
+    public bool EmSobre { get => Pagina == "Sobre"; set { if (value) Pagina = "Sobre"; } }
+
+    public string TextoVersao => $"Versão {Versao} · Administrador";
+
+    // ================================================================= estado geral
 
     /// <summary>Pergunta sim/não ao usuário (título, mensagem). Definido pela janela.</summary>
     public Func<string, string, bool>? Confirmar { get; set; }
@@ -77,6 +124,30 @@ public sealed class MainViewModel : ObservableObject
         private set => Set(ref _mostrarAvisoReinicio, value);
     }
 
+    // ================================================================= ajustes
+
+    public ObservableCollection<AjusteViewModel> Ajustes { get; }
+
+    public ObservableCollection<AjusteViewModel> AjustesVisiveis { get; }
+
+    public ObservableCollection<FiltroViewModel> Filtros { get; }
+
+    public RelayCommand AplicarCommand { get; }
+
+    public RelayCommand DescartarCommand { get; }
+
+    public RelayCommand RestaurarTudoCommand { get; }
+
+    public RelayCommand MarcarTodosCommand { get; }
+
+    public RelayCommand OtimizarAgoraCommand { get; }
+
+    public RelayCommand AbrirPastaCommand { get; }
+
+    public RelayCommand IrParaBiosCommand { get; }
+
+    public RelayCommand IrParaAjustesCommand { get; }
+
     public int Pendentes => Ajustes.Count(a => a.Pendente);
 
     public int Ativos => Ajustes.Count(a => a.Aplicado);
@@ -92,6 +163,8 @@ public sealed class MainViewModel : ObservableObject
 
     public async Task CarregarAsync()
     {
+        var hardware = CarregarHardwareAsync();
+
         Ocupado = true;
         MensagemOcupado = "Lendo as configurações do seu PC...";
         try
@@ -109,6 +182,23 @@ public sealed class MainViewModel : ObservableObject
         finally
         {
             Ocupado = false;
+        }
+
+        await hardware;
+    }
+
+    private void SelecionarFiltro(FiltroViewModel escolhido)
+    {
+        _filtro = escolhido.Nome;
+        foreach (var f in Filtros)
+        {
+            f.MarcarSelecionado(f == escolhido);
+        }
+
+        AjustesVisiveis.Clear();
+        foreach (var a in Ajustes.Where(a => _filtro == "Todos" || a.Categoria == _filtro))
+        {
+            AjustesVisiveis.Add(a);
         }
     }
 
@@ -196,6 +286,8 @@ public sealed class MainViewModel : ObservableObject
         }
 
         AtualizarResumo();
+        AtualizarAtividade();
+        AtualizarBackup();
     }
 
     private void Descartar()
@@ -212,6 +304,14 @@ public sealed class MainViewModel : ObservableObject
         {
             ajuste.Selecionado = true;
         }
+    }
+
+    /// <summary>Marca todos os ajustes e leva para a tela de Ajustes. Nada muda até clicar em Aplicar.</summary>
+    private void OtimizarAgora()
+    {
+        MarcarTodos();
+        SelecionarFiltro(Filtros[0]);
+        Pagina = "Ajustes";
     }
 
     private void AbrirPasta()
@@ -234,14 +334,68 @@ public sealed class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(Ativos));
         OnPropertyChanged(nameof(TextoResumo));
         OnPropertyChanged(nameof(TextoPendentes));
+        AtualizarInicio();
         AtualizarComandos();
+    }
+
+    private RelayCommand Comando(Action executar, Func<bool>? pode = null)
+    {
+        var comando = new RelayCommand(executar, pode);
+        _comandos.Add(comando);
+        return comando;
     }
 
     private void AtualizarComandos()
     {
-        AplicarCommand.NotificarMudanca();
-        DescartarCommand.NotificarMudanca();
-        RestaurarTudoCommand.NotificarMudanca();
-        MarcarTodosCommand.NotificarMudanca();
+        foreach (var comando in _comandos)
+        {
+            comando.NotificarMudanca();
+        }
+    }
+}
+
+/// <summary>Botão de filtro por categoria na tela de Ajustes.</summary>
+public sealed class FiltroViewModel : ObservableObject
+{
+    private readonly Action<FiltroViewModel> _aoSelecionar;
+    private bool _selecionado;
+
+    public FiltroViewModel(string nome, int quantidade, Action<FiltroViewModel> aoSelecionar)
+    {
+        Nome = nome;
+        Quantidade = quantidade;
+        _aoSelecionar = aoSelecionar;
+    }
+
+    public string Nome { get; }
+
+    public int Quantidade { get; }
+
+    public string Rotulo => $"{Nome} · {Quantidade}";
+
+    public bool Selecionado
+    {
+        get => _selecionado;
+        set
+        {
+            if (value && !_selecionado)
+            {
+                _aoSelecionar(this);
+            }
+            else
+            {
+                // Um filtro não pode ser "desmarcado" clicando nele de novo
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    internal void MarcarSelecionado(bool valor)
+    {
+        if (_selecionado != valor)
+        {
+            _selecionado = valor;
+            OnPropertyChanged(nameof(Selecionado));
+        }
     }
 }

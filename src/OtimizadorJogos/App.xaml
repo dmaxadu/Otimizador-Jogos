@@ -1,12 +1,19 @@
 <Application x:Class="OtimizadorJogos.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:OtimizadorJogos"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Temas/Tema.xaml" />
+                <ResourceDictionary Source="Temas/Ilustracoes.xaml" />
             </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="BoolParaVisibilidade" />
+            <local:InverterParaVisibilidade x:Key="InverterParaVisibilidade" />
+            <local:MaiorQueZeroParaVisibilidade x:Key="MaiorQueZeroParaVisibilidade" />
+            <local:FracaoParaTracejado x:Key="FracaoParaTracejado" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>
